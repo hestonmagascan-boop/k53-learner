@@ -1,0 +1,18 @@
+<!doctype html><html lang="en-ZA"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>K53 admin dashboard</title>
+<style>:root{color-scheme:light dark;--go:#00663f}body{font:16px/1.5 system-ui;max-width:36rem;margin:auto;padding:1rem}input,button{font:inherit;width:100%;box-sizing:border-box;padding:.7rem;margin:.3rem 0}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #8886;padding:.3rem;text-align:left}</style>
+<body><h1>Learner progress</h1><div id="m"></div><script src="config.js"></script><script src="sb.js"></script><script src="stats.js"></script><script>
+const esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),pc=a=>a.length?Math.round(100*a.filter(x=>x.correct).length/a.length)+'%':'–',by=(a,f)=>a.reduce((o,x)=>((o[f(x)]??=[]).push(x),o),{});
+const table=(h,rows)=>rows.length?`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>`:'<p>No data yet.</p>';
+const day=d=>new Date(d).toLocaleDateString('en-ZA'),monday=d=>{const x=new Date(d);x.setDate(x.getDate()-(x.getDay()+6)%7);return day(x)};
+function login(msg=''){m.innerHTML=`<p>${esc(msg)}</p><input id="em" type="email" placeholder="Admin email"><input id="pw" type="password" placeholder="Password"><button onclick="SB.login(em.value,pw.value).then(load,e=>login(e.message))">Sign in</button>`}
+async function load(){if(!SB.on)return m.textContent='Add your Supabase URL and key to config.js first.';if(!SB.user())return login();m.textContent='Loading…';
+try{const [S,A,R]=await Promise.all(['sessions','attempts','results'].map(SB.all));
+const topics=Object.entries(by(A,x=>x.topic)).filter(([,a])=>a.length>=3).map(([t,a])=>[t,pc(a),a.length]).sort((a,b)=>parseInt(a[1])-parseInt(b[1])).slice(0,6);
+const missed=Object.entries(by(A.filter(x=>!x.correct),x=>x.label)).map(([l,a])=>[l,a.length]).sort((a,b)=>b[1]-a[1]).slice(0,10);
+m.innerHTML=`<button onclick="load()">Refresh</button>${freq(S)}<h2>Activity type</h2>${table(['Type','Sessions'],[['practice','General practice'],['mock','Mock exams'],['signs','Road-sign learning']].map(([k,n])=>[n,S.filter(x=>x.kind===k).length]))}
+<h2>Improvement by week</h2>${table(['Week of','Correct','Answers'],Object.entries(by(A,x=>monday(x.at))).slice(-8).map(([w,a])=>[w,pc(a),a.length]))}
+<h2>Weak topics</h2>${table(['Topic','Correct','Answers'],topics)}<h2>Most missed</h2>${table(['Question or sign','Misses'],missed)}
+<h2>Mock results</h2>${table(['Date','Rules','Signs','Controls','Target'],R.slice(-15).reverse().map(x=>[day(x.at),x.rules+'/'+x.rules_total,x.signs+'/'+x.signs_total,x.controls+'/'+x.controls_total,x.passed?'Met':'Not met']))}
+<h2>Recent sessions</h2>${table(['When','Type','Answers'],S.slice(-20).reverse().map(x=>[new Date(x.at).toLocaleString('en-ZA'),x.kind,A.filter(a=>a.session_id===x.id).length]))}<button onclick="SB.logout();login()">Sign out</button>`}catch(e){login(e.message)}}
+load();
+</script>
